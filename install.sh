@@ -1,0 +1,1 @@
+cp WakeUp.app /Applications

@@ -6,6 +6,7 @@ class ObedienceManager: ObservableObject {
     
     @Published var obedienceScore: Int = 100
     @Published var consecutiveSnoozes: Int = 0
+    @Published var lastActivityDate: Date? = nil
     
     // Config
     let maxSnoozesAllowed = 2
@@ -24,11 +25,11 @@ class ObedienceManager: ObservableObject {
     
     func registerCompletion() {
         consecutiveSnoozes = 0
-        print("Completed! Snooze count reset.")
+        lastActivityDate = Date()
+        print("Completed! Snooze count reset. Last activity: \(lastActivityDate!)")
         
-        // Optional: Increment score on completion? 
-        // For now, requirement only specifies decrement.
-        // Let's cap it at 100 just in case we add increment logic.
+        // Reward the user: +5 points up to 100
+        obedienceScore = min(maxScore, obedienceScore + 5)
     }
     
     private func decrementObedience() {

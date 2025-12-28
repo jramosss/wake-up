@@ -30,12 +30,23 @@ struct ContentView: View {
                     .padding(.horizontal)
             }
             
+            if let lastDate = obedienceManager.lastActivityDate {
+                TimerView(startDate: lastDate)
+            }
+            
             VStack(spacing: 12) {
+                Button("Done / I already stretched") {
+                    obedienceManager.registerCompletion()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.blue)
+                .controlSize(.large)
+                
                 if !notificationManager.isAuthorized {
                     Button("Enable Notifications") {
                         notificationManager.requestAuthorization()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     
                     Button("Check Permission Again") {
                         notificationManager.checkAuthorizationStatus()
@@ -68,6 +79,32 @@ struct ContentView: View {
             .font(.caption)
         }
         .padding()
-        .frame(width: 350, height: 400)
+        .frame(width: 350, height: 450)
+    }
+}
+
+struct TimerView: View {
+    let startDate: Date
+    @State private var now = Date()
+    let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    
+    var body: some View {
+        VStack {
+            Text("Time since last reminder:")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text(timeString(from: startDate, to: now))
+                .font(.title2)
+                .monospacedDigit()
+                .bold()
+        }
+        .onReceive(timer) { input in
+            now = input
+        }
+    }
+    
+    func timeString(from: Date, to: Date) -> String {
+        let components = Calendar.current.dateComponents([.minute, .second], from: from, to: to)
+        return String(format: "%02d:%02d", components.minute ?? 0, components.second ?? 0)
     }
 }

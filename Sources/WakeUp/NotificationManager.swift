@@ -16,7 +16,7 @@ class NotificationManager: NSObject, ObservableObject {
                 self.isAuthorized = granted
                 if granted {
                     print("Notification permission granted.")
-                    self.scheduleNotification()
+                    self.sendImmediateStretchReminder()
                 } else {
                     print("Notification permission denied.")
                 }
@@ -26,34 +26,13 @@ class NotificationManager: NSObject, ObservableObject {
         }
     }
     
-    func scheduleNotification() {
-        let content = UNMutableNotificationContent()
-        content.title = "Time to Stretch!"
-        content.body = "Take a break and stretch your body."
-        content.sound = .default
-        content.categoryIdentifier = "STRETCH_CATEGORY"
-        
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["stretch_reminder"])
-        
-        // 30 minutes interval = 1800 seconds
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1800, repeats: true)
-        let request = UNNotificationRequest(identifier: "stretch_reminder", content: content, trigger: trigger)
-        
-        Task {
-            do {
-                try await UNUserNotificationCenter.current().add(request)
-                print("Notification scheduled successfully.")
-            } catch {
-                print("Error scheduling notification: \(error)")
-            }
-        }
-    }
+
     
     func setupNotificationCategories() {
-        let snoozeAction = UNNotificationAction(identifier: "SNOOZE_ACTION", title: "Snooze", options: [])
+        let snoozeAction = UNNotificationAction(identifier: "SNOOZE_ACTION", title: "Snooze 5 mins", options: [])
         let completeAction = UNNotificationAction(identifier: "COMPLETE_ACTION", title: "Done", options: [.foreground])
         
-        let category = UNNotificationCategory(identifier: "STRETCH_CATEGORY", actions: [snoozeAction, completeAction], intentIdentifiers: [], options: [])
+        let category = UNNotificationCategory(identifier: "STRETCH_CATEGORY", actions: [completeAction, snoozeAction], intentIdentifiers: [], options: [])
         
         UNUserNotificationCenter.current().setNotificationCategories([category])
     }
@@ -98,30 +77,81 @@ class NotificationManager: NSObject, ObservableObject {
         }
     }
     
+    func isSystemActive() -> Bool {
+        // Check idle time (seconds since last user input)
+        let idleTime = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        
+        // If idle for more than 5 minutes, assume not active
+        if idleTime > 300 {
+            print("System inactive (idle for \(Int(idleTime))s)")
+            return false
+        }
+        
+        // Also check if the screen is locked (session is inactive)
+        // Using CGSessionCopyCurrentDictionary if possible, or just checking if CGEventSource is accessible.
+        // A more modern way is checking for "com.apple.screenIsLocked" but that's notification based.
+        // For a polling check, we check if the session is "on-console" and not locked.
+        if let sessionInfo = CGSessionCopyCurrentDictionary() as? [String: Any] {
+            if let isLocked = sessionInfo["CGSSessionScreenIsLocked"] as? Bool, isLocked {
+                print("System inactive (screen locked)")
+                return false
+            }
+        }
+        
+        return true
+    }
+    
+    // Timer to manage recurring checks
+    private var activityTimer: Timer?
+    
     func start() {
         UNUserNotificationCenter.current().delegate = self
         setupNotificationCategories()
         checkAuthorizationStatus()
-        print("Notification manager started.")
+        
+        // Start a 30-minute timer for activity checks
+        activityTimer?.invalidate()
+        activityTimer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleRecurringTimer()
+            }
+        }
+        
+        print("Notification manager started with 30-min check timer.")
     }
     
-    func triggerImmediateNotification() {
+    private func handleRecurringTimer() {
+        if isSystemActive() {
+            print("System active, sending stretch reminder.")
+            sendImmediateStretchReminder()
+        } else {
+            print("System inactive, skipping stretch reminder.")
+        }
+    }
+    
+    private func sendImmediateStretchReminder() {
         let content = UNMutableNotificationContent()
-        content.title = "Test Notification"
-        content.body = "Notifications are working!"
+        content.title = "Stretch!"
+        content.body = "Time to stretch those muscles."
         content.sound = .default
         content.categoryIdentifier = "STRETCH_CATEGORY"
         
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        ObedienceManager.shared.lastActivityDate = Date()
+        
+        let request = UNNotificationRequest(identifier: "stretch_reminder_\(Date().timeIntervalSince1970)", content: content, trigger: nil)
         
         Task {
             do {
                 try await UNUserNotificationCenter.current().add(request)
-                print("Test notification triggered.")
+                print("Immediate stretch reminder sent.")
             } catch {
-                print("Error triggering test notification: \(error)")
+                print("Error sending reminder: \(error)")
             }
         }
+    }
+    
+    func triggerImmediateNotification() {
+        sendImmediateStretchReminder()
     }
     
     override init() {
